@@ -11,10 +11,12 @@ Assessment starter for a Lead Compose Multiplatform Developer role. Includes a m
 Requires JDK 17+, Android SDK, and a compatible Xcode installation for iOS framework builds.
 
 ```bash
-./gradlew tasks
-./gradlew allTests
-./gradlew :composeApp:assembleDebug
+gradle tasks
+gradle allTests
+gradle :composeApp:assembleDebug
 ```
+
+For a conventional wrapper in your own clone, run `gradle wrapper --gradle-version 8.14.3` once and commit the generated wrapper files.
 
 Open `iosApp/` in Xcode after generating/syncing the iOS framework from the Gradle project. The repository contains Swift source integration points and an SPM binary-target manifest template; Xcode project/workspace generation, XCFramework creation and signing are environment-specific and must be completed on macOS.
 
