@@ -1,14 +1,24 @@
 name: Kotlin Multiplatform CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
 jobs:
   verify:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.14.3'
-      - name: Run JVM and common tests
-        run: gradle allTests
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify Android compilation and common tests
+        run: |
+          ./gradlew --no-daemon :composeApp:compileDebugKotlinAndroid
+          ./gradlew --no-daemon :data:allTests :feature:execution:allTests
+      - name: Link iOS simulator framework
+        run: ./gradlew --no-daemon :composeApp:linkDebugFrameworkIosSimulatorArm64

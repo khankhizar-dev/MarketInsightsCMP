@@ -1,25 +1,47 @@
-# PR Review: Research calls fetching
+# PR review — research calls fetching
 
-**Verdict: Request changes** — the intent is clear, but this implementation has lifecycle, concurrency, state-observation and error-handling defects.
+**Review verdict: Request changes.** The snippet is understandable as a first attempt, but it
+has lifecycle, concurrency, state-observation and error-handling problems. The goal is to
+help the engineer understand the declarative and multiplatform model, not just replace code.
 
-### 1. Avoid `GlobalScope`
-`GlobalScope` detaches the coroutine from a screen or application lifecycle. The request can outlive the screen, cannot be cancelled by its owner, and makes tests harder. Inject a lifecycle-owned scope (Android ViewModel scope, or a shared presenter scope explicitly cancelled on dispose) or expose a cold `Flow` from the repository and collect it from a lifecycle-aware UI owner.
+## Inline review comments
 
-### 2. Do not mutate an ordinary list as UI state
-`mutableListOf` is not observable by Compose. Reassigning a property does not automatically trigger recomposition, and callers can mutate the collection without a state transition. Publish immutable snapshots through `StateFlow<ResearchUiState>`; keep the mutable flow private and expose `asStateFlow()`.
+**1. `GlobalScope.launch` — lifecycle leak / unstructured concurrency**
 
-### 3. Keep networking behind a repository
-The ViewModel should not know transport details. `ResearchRepository` owns API access, mapping, caching and error translation. A use case can be added where it provides meaningful business orchestration; avoid creating pass-through abstractions without value.
+`GlobalScope` has no relationship to a screen, ViewModel or application session. The request
+can outlive the UI, cannot be cancelled by its owner, and makes deterministic tests harder.
+On Android use `viewModelScope`; in shared KMP presentation inject an owned scope or expose a
+cold Flow and collect it from a lifecycle-aware owner. Never use `GlobalScope` as a shortcut.
 
-### 4. Model loading, success and failure
-A suspend call can throw. Catch expected exceptions at the boundary and expose an explicit UI state. Do not swallow `CancellationException`; rethrow it so structured cancellation works.
+**2. `mutableListOf<String>()` — not observable UI state**
 
-### Suggested implementation (Android ViewModel example)
+Compose does not observe an ordinary mutable collection. Mutating it does not necessarily
+trigger recomposition, and exposing it lets arbitrary callers mutate state. Publish immutable
+snapshots through `StateFlow<ResearchUiState>` (or Compose `State` for a strictly
+composition-scoped sample).
+
+**3. `researchCalls = result` — property reassignment is not a state transition**
+
+The property is neither a `StateFlow` nor Compose state. The declarative contract is:
+update private state, publish a new immutable snapshot, and let the UI render that snapshot.
+
+**4. API call directly in ViewModel — missing repository boundary**
+
+Move API access, DTO mapping, caching and error translation into `ResearchRepository`.
+Keep the presentation layer dependent on the repository contract, not Ktor/Retrofit types.
+
+**5. No loading/error/cancellation model**
+
+A suspend call can fail. Model loading, success and failure explicitly. Rethrow
+`CancellationException`; swallowing cancellation breaks structured concurrency. Avoid
+catching `Throwable`, which also catches fatal VM errors.
+
+## Suggested Android implementation
 
 ```kotlin
 data class ResearchUiState(
     val isLoading: Boolean = false,
-    val calls: List<ResearchCall> = emptyList(),
+    val calls: List<String> = emptyList(),
     val error: String? = null,
 )
 
@@ -37,13 +59,36 @@ class ResearchViewModel(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            _state.update { it.copy(isLoading = false, error = error.message ?: "Unable to load research") }
+            _state.update {
+                it.copy(
+                    isLoading = false,
+                    error = error.message ?: "Unable to load research"
+                )
+            }
         }
     }
 }
 ```
 
-For shared KMP presentation, do not assume Android's `ViewModel` exists in `commonMain`. Either use a multiplatform lifecycle/ViewModel solution consistently or create a plain Kotlin presenter whose scope is injected and explicitly cancelled by its owner. SwiftUI can consume the shared state through a supported Flow-to-AsyncSequence bridge or a small Swift adapter.
+`ResearchRepository` above is an interface returning domain models. In common KMP code,
+do not assume Android's `ViewModel` or `viewModelScope` is available unless a multiplatform
+lifecycle implementation is deliberately adopted. A plain Kotlin presenter can receive a
+`CoroutineScope` from its owner and expose `StateFlow`; the owner cancels that scope.
 
-### Coaching note
-The key shift from imperative Android UI to declarative UI is: mutate internal state, publish a new immutable state snapshot, and let the UI render that snapshot. The owner of asynchronous work must also own cancellation.
+## Reactive Flow guidance
+
+- `Flow` is a stream contract; a repository can expose `Flow<List<ResearchCall>>` if research
+  updates are live, or a `suspend` function for one-shot fetches.
+- `StateFlow` is appropriate for current UI state and always has a latest value.
+- `SharedFlow` is appropriate for broadcast events that are not state snapshots.
+- Use `flatMapLatest` for search/filter requests where a newer query cancels stale work.
+- Use `combine` to derive screen state from independent quote/research streams.
+- Apply `catch` at a deliberate boundary and preserve cancellation semantics.
+- Use `stateIn` with a lifecycle-owned scope when a cold stream must become shared state.
+
+## Mentoring note
+
+The main learning is ownership: every coroutine has a lifecycle owner, every UI mutation
+publishes observable state, and every platform consumes the same domain contract without
+importing platform-only lifecycle APIs into common code. This makes behavior predictable,
+testable and safe across Android and iOS.
