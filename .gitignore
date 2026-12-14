@@ -8,3 +8,4 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 local.properties
+.DS_Store
