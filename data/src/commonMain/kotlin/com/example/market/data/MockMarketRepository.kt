@@ -23,8 +23,8 @@ class MockMarketRepository : MarketRepository {
             bond += Random.nextDouble(-0.006, 0.006)
             val timestamp = sequence * 50L // synthetic feed-relative timestamp for the demo
             emit(listOf(
-                MarketTick("ACME", "Acme Technologies", InstrumentType.EQUITY, equity, Random.nextDouble(-1.2, 1.2), timestamp),
-                MarketTick("US10Y", "US Treasury 10Y", InstrumentType.BOND, bond, Random.nextDouble(-0.4, 0.4), timestamp)
+                MarketTick("ACME", "Acme Technologies", InstrumentType.EQUITY, equity, Random.nextDouble(-1.2, 1.2), timestampMillis = timestamp),
+                MarketTick("US10Y", "US Treasury 10Y", InstrumentType.BOND, bond, Random.nextDouble(-0.4, 0.4), timestampMillis = timestamp)
             ))
             sequence++
             delay(50)

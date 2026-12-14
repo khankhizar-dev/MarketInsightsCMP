@@ -49,7 +49,7 @@ those adapters with Ktor-backed implementations and injected dependencies in pro
 | `feature:market` | Market/research screen and screen state |
 | `feature:research` | Research feature boundary |
 | `feature:execution` | Trade execution feature boundary and tests |
-| `iosApp` | SwiftUI app host and native interoperability example |
+| `MarketInsightsIOS` | SwiftUI app host and native interoperability example |
 
 ## Toolchain
 
@@ -94,16 +94,14 @@ includes the Swift source host; generate/open an Xcode project on macOS and link
 
 ## iOS integration options
 
-**Primary path — CMP UI:** `iosApp/ContentView.swift` hosts `MainViewController()` from
+**Primary path — CMP UI:** `MarketInsightsIOS/MarketInsightsIOS/ContentView.swift` hosts `MainViewController()` from
 the generated `Shared` framework. The shared screen is rendered by Compose Multiplatform.
 
-**Interop path — native SwiftUI:** `iosApp/NativeInterop/TradeEntryView.swift` calls
+**Interop path — native SwiftUI:** `MarketInsightsIOS/MarketInsightsIOS/NativeInterop/TradeEntryView.swift` calls
 `TradeValidatorBridge`, a Kotlin API designed to expose primitive Swift-friendly types.
 This illustrates sharing business rules while keeping a native SwiftUI surface.
 
-`iosApp/Package.swift.template` is an SPM binary-target template. It becomes usable after
-building `Shared.xcframework`, copying it into `iosApp/Frameworks/`, and renaming the
-template to `Package.swift`. The generated framework is not checked in.
+`MarketInsightsIOS` contains the complete Xcode project and workspace for running the iOS app.
 
 ## Performance design
 

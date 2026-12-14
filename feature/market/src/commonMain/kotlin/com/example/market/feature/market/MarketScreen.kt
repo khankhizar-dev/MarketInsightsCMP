@@ -26,6 +26,8 @@ import com.example.market.domain.usecase.TradeValidator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.collect
+import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.milliseconds
 
 data class MarketUiState(
     val ticks: List<MarketTick> = emptyList(),
@@ -55,13 +57,26 @@ class MarketPresenter(
             state = state.copy(loading = false, error = error.message ?: "Research is temporarily unavailable")
         }
 
-        observeMarket().conflate().collect { latest ->
-            val nextHistory = state.history.toMutableMap()
-            latest.forEach { tick ->
-                val previous = nextHistory[tick.symbol].orEmpty()
-                nextHistory[tick.symbol] = (previous + tick.price.toFloat()).takeLast(48)
+        val timeSource = TimeSource.Monotonic
+        var mark = timeSource.markNow()
+        val workingHistory = state.history.toMutableMap()
+
+        try {
+            observeMarket().conflate().collect { latest ->
+                latest.forEach { tick ->
+                    val previous = workingHistory[tick.symbol].orEmpty()
+                    workingHistory[tick.symbol] = (previous + tick.price.toFloat()).takeLast(48)
+                }
+                val elapsed = mark.elapsedNow()
+                if (state.ticks.isEmpty() || elapsed >= 200.milliseconds) {
+                    mark = timeSource.markNow()
+                    state = state.copy(ticks = latest, history = workingHistory.toMap())
+                }
             }
-            state = state.copy(ticks = latest, history = nextHistory)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            state = state.copy(error = error.message ?: "Market feed error")
         }
     }
 }
